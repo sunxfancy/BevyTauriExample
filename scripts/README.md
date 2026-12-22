@@ -1,13 +1,16 @@
 # Desktop rendering smoke tests
 
 `desktop-smoke.yml` runs on pull requests, pushes to `main`/`master`, and manual
-workflow dispatch. Each OS builds the embedded frontend with
+workflow dispatch. CI builds the frontend once and shares the resulting assets. Each OS builds the desktop executable with
 `ci-smoke,custom-protocol`, starts the real Tauri/Bevy executable, and uses OS
 screenshots and native mouse/keyboard input. It does not test a standalone
 browser page or treat a successful build as a rendering pass.
 
+The per-platform artifact includes the Rust build timing report in `build-timing.html`.
+
 Checks:
 
+- Linux also starts the standalone wgpu renderer on an isolated desktop and checks its red triangle.
 - React's cyan logo and Bevy's green cube appear together inside the HTML panel.
 - The cube's position changes across screenshots (a frozen scene fails).
 - Native typing, mouse submission, and Enter submission reach the Rust `greet`

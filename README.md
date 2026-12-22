@@ -12,7 +12,7 @@ There are two different examples in the same codebase: wgpu and bevy.
 If you want to run the wgpu example, you need to give additional flag as the following command after building the release version:
 
 ```bash
-cd src-tauri/ && src-tauri/target/release/btexample --use-wgpu
+./src-tauri/target/release/btexample --use-wgpu
 ```
 
 ## Development
@@ -22,7 +22,7 @@ This project is using the [Tauri](https://tauri.app/) framework for the window m
 The Bevy example uses **Bevy 0.20.1** and requires **Rust 1.97.1 or newer**.
 Tauri owns the window and event loop; Bevy's default plugins are initialized when
 Tauri is ready, with `WinitPlugin` disabled and the renderer bound to the Tauri
-window. The separate `--use-wgpu` example still uses wgpu 23.
+window. The separate `--use-wgpu` example uses the same wgpu 30 major version as Bevy.
 
 On Linux, install the Tauri/Bevy development dependencies (Debian/Ubuntu):
 
