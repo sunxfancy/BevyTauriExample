@@ -14,7 +14,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  frontend:
+    name: Check dependencies and build shared frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: yarn
+      - run: npm install --global yarn@1.22.22
+      - run: yarn install --frozen-lockfile
+      - run: yarn build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: scripts/requirements-render.txt
+      - run: python -m pip install -r scripts/requirements-render.txt
+      - name: Check visual assertions and DX12 dependency compatibility
+        run: python -m unittest discover -s scripts -p "test_*.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packaged-frontend
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
   desktop:
+    needs: frontend
     name: ${{ matrix.platform }} native render and input
     # Repository variables may select GUI/GPU-equipped runners when hosted
     # runners lack a usable desktop, Metal device, or macOS TCC permissions.
@@ -47,12 +76,15 @@ jobs:
       RUST_BACKTRACE: '1'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: '22'
+          name: packaged-frontend
+          path: dist
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: scripts/requirements-render.txt
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.99.1'
@@ -66,29 +98,34 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev libudev-dev libxdo-dev libxkbcommon-dev libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb openbox x11-utils python3-tk
-      - name: Install frontend and desktop test dependencies
-        run: |
-          npm install --global yarn@1.22.22
-          yarn install --frozen-lockfile
-          python -m pip install -r scripts/requirements-render.txt
-      - name: Test visual assertions
-        run: python -m unittest discover -s scripts -p "test_*.py"
-      - name: Build packaged frontend
-        run: yarn build
+      - name: Install desktop test dependencies
+        run: python -m pip install -r scripts/requirements-render.txt
       - name: Unit tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Build desktop smoke executable
+        id: desktop_build
         # Embedded assets: the test must not accidentally pass against a Vite tab.
-        run: cargo build --locked --manifest-path src-tauri/Cargo.toml --features ci-smoke,custom-protocol
+        run: cargo build --locked --timings --manifest-path src-tauri/Cargo.toml --features ci-smoke,custom-protocol
+      - name: Collect Rust build timings
+        shell: bash
+        run: |
+          mkdir -p artifacts/desktop-smoke
+          cp src-tauri/target/cargo-timings/cargo-timing.html artifacts/desktop-smoke/build-timing.html
       - name: Test Linux desktop composition and native input
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          mkdir -p artifacts/desktop-smoke
-          xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' dbus-run-session -- bash -c '
+          xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' dbus-run-session -- bash -ec '
             openbox > artifacts/desktop-smoke/window-manager.log 2>&1 &
             python scripts/desktop_smoke.py --app src-tauri/target/debug/btexample --output artifacts/desktop-smoke
           '
+      - name: Test standalone wgpu triangle
+        if: >-
+          !cancelled() && runner.os == 'Linux' && steps.desktop_build.outcome == 'success'
+        shell: bash
+        run: |
+          xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' dbus-run-session -- \
+            python scripts/desktop_smoke.py --wgpu --app src-tauri/target/debug/btexample --output artifacts/desktop-smoke/wgpu
       - name: Test Windows or macOS desktop composition and native input
         if: runner.os != 'Linux'
         run: python scripts/desktop_smoke.py --app src-tauri/target/debug/${{ matrix.executable }} --output artifacts/desktop-smoke
@@ -99,9 +136,8 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           for name in ("app.log", "failure.txt", "result.json", "process-sample.txt"):
-              path = Path("artifacts/desktop-smoke") / name
-              if path.exists():
-                  print(f"--- {name} ---")
+              for path in Path("artifacts/desktop-smoke").rglob(name):
+                  print(f"--- {path} ---")
                   lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
                   print("\n".join(lines[:180] if name == "process-sample.txt" else lines[-180:]))
           PY
