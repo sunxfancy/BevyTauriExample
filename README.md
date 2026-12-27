@@ -1,5 +1,12 @@
 # Bevy + Tauri Example
 
+[![Desktop CI](https://github.com/sunxfancy/BevyTauriExample/actions/workflows/desktop-smoke.yml/badge.svg?branch=main)](https://github.com/sunxfancy/BevyTauriExample/actions/workflows/desktop-smoke.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+**Tested stack** · `Bevy 0.20.1` · `Tauri 2` · `Rust 1.99.1` · `Node.js 22` · `Yarn 1.22.22` · `Python 3.11`
+
+[Implementation guide (中文)](doc/architecture.md)
+
 This is an example of how to use Tauri as the window manager for a Bevy game.
 Rendering everything native in bevy and using Tauri for the window management and UI elements.
 
@@ -87,3 +94,13 @@ The [desktop smoke workflow](.github/workflows/desktop-smoke.yml) builds and
 runs the real app on Windows, macOS, and Linux. It checks final desktop pixels,
 scene animation, native typing/clicking, Tauri IPC, and resizing, and uploads
 screenshots plus logs. See [runner requirements and local commands](scripts/README.md).
+
+All three Bevy desktop jobs passed at [`4bdd5cc`](https://github.com/sunxfancy/BevyTauriExample/actions/runs/40897258323). The workflow uses the following default runner labels, which repository variables can override.
+
+| Platform | Default runner | Graphics backend |
+| --- | --- | --- |
+| Linux | `ubuntu-24.04` | Vulkan (Mesa under Xvfb) |
+| Windows | `windows-2022` | DX12 (fallback adapter requested) |
+| macOS | `macos-15` | Metal |
+
+The standalone `--use-wgpu` demo is compiled alongside Bevy. The desktop interaction tests launch the default Bevy demo.
