@@ -1,5 +1,7 @@
 # Bevy + Tauri 的实现思路
 
+中文 · [English](architecture.en.md)
+
 这个示例把原生 3D 场景和 HTML 控件放进同一个桌面窗口。Tauri 管理窗口、事件循环和 WebView，Bevy 把场景画到窗口的原生渲染表面。React 负责表单、问候消息和帧率显示。三者通过窗口句柄、帧更新和 Tauri 命令连接起来。
 
 ## 从启动到第一帧

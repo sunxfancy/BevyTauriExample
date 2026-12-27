@@ -5,7 +5,7 @@
 
 **Tested stack** · `Bevy 0.20.1` · `Tauri 2` · `Rust 1.99.1` · `Node.js 22` · `Yarn 1.22.22` · `Python 3.11`
 
-[Implementation guide (中文)](doc/architecture.md)
+Implementation guide · [English](doc/architecture.en.md) · [中文](doc/architecture.md)
 
 This is an example of how to use Tauri as the window manager for a Bevy game.
 Rendering everything native in bevy and using Tauri for the window management and UI elements.
