@@ -36,6 +36,15 @@ class RenderAssertionsTest(unittest.TestCase):
         self.assertFalse(self.smoke.visible(image, self.state)[0])
 
 
+class TriangleAssertionsTest(unittest.TestCase):
+    def test_triangle_is_distinct_from_blank_and_solid_frames(self):
+        frame = Image.new("RGB", (200, 100), "black")
+        self.assertFalse(Smoke.triangle_visible(frame))
+        self.assertFalse(Smoke.triangle_visible(Image.new("RGB", frame.size, "red")))
+        ImageDraw.Draw(frame).polygon([(0, 99), (100, 0), (199, 99)], fill="red")
+        self.assertTrue(Smoke.triangle_visible(frame))
+
+
 class ResizeBoundsTest(unittest.TestCase):
     def test_windows_titlebar_fits_in_1024_by_768_desktop(self):
         state = dict(width=800, height=600, native=dict(x=48, y=71, width=800, height=600, scale=1))

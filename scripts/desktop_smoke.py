@@ -86,7 +86,7 @@ def preflight():
 
 
 class Smoke:
-    def __init__(self, app, output):
+    def __init__(self, app, output, args=()):
         self.output = output
         output.mkdir(parents=True, exist_ok=True)
         self.process = None
@@ -98,7 +98,7 @@ class Smoke:
         env = dict(os.environ, BTEXAMPLE_SMOKE_DIR=str(output), RUST_BACKTRACE="1")
         self.log = (output / "app.log").open("w", encoding="utf-8")
         prefix = json.loads(os.environ.get("BTEXAMPLE_LAUNCH_PREFIX", "[]"))
-        self.process = subprocess.Popen(prefix + [str(app)], env=env, stdout=self.log,
+        self.process = subprocess.Popen(prefix + [str(app), *args], env=env, stdout=self.log,
                                         stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
 
     def state(self):
@@ -214,6 +214,41 @@ class Smoke:
         else:
             raise AssertionError("Greeting exists in DOM but is not visible in the desktop screenshot")
 
+    @staticmethod
+    def triangle_visible(image):
+        pixels = np.asarray(image)
+        red = (pixels[..., 0] > 180) & (pixels[..., 1] < 60) & (pixels[..., 2] < 60)
+        # At mid-height the shader covers half the window. Near the base it
+        # covers almost the full width. Allow some occlusion from the WebView.
+        mid = red[image.height // 2]
+        base = red[image.height * 9 // 10]
+        return 0.30 < mid.mean() < 0.70 and base.mean() > 0.70 and base.mean() > mid.mean()
+
+    def check_triangle(self):
+        # This check runs on the dedicated Linux Xvfb desktop.
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            self.state()  # Also checks for early process exit.
+            info = subprocess.run(["xwininfo", "-name", "Tauri + React + Bevy Example"],
+                                  capture_output=True, text=True)
+            if info.returncode:
+                time.sleep(0.3)
+                continue
+            geometry = re.search(r"Absolute upper-left X:\s*(-?\d+).*?"
+                                 r"Absolute upper-left Y:\s*(-?\d+).*?"
+                                 r"Width:\s*(\d+).*?Height:\s*(\d+)", info.stdout, re.S)
+            if not geometry:
+                raise RuntimeError(f"Could not read X11 window bounds: {info.stdout}")
+            x, y, width, height = map(int, geometry.groups())
+            image = ImageGrab.grab(bbox=(x, y, x + width, y + height)).convert("RGB")
+            if self.triangle_visible(image):
+                image.save(self.output / "triangle.png")
+                self.completed.append("standalone wgpu red triangle")
+                self.result("passed")
+                return
+            time.sleep(0.3)
+        raise AssertionError("The standalone renderer did not display its red triangle")
+
     def run(self):
         state = self.wait(lambda s: 'Welcome to Tauri + React + Bevy' in s['text'] and
                           re.search(r'FPS:\s*[1-9][0-9]*', s['text']), "React + frame loop startup", 180)
@@ -261,15 +296,19 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--app', required=True, type=Path)
     parser.add_argument('--output', type=Path, default=Path('artifacts/desktop-smoke'))
+    parser.add_argument('--wgpu', action='store_true', help='Check the standalone triangle on an isolated Linux desktop')
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     smoke = None
     try:
         preflight()
-        smoke = Smoke(args.app.resolve(), output)
-        smoke.run()
-        print('PASS: desktop rendering, animation, mouse/keyboard IPC, and resizing')
+        smoke = Smoke(args.app.resolve(), output, ["--use-wgpu"] if args.wgpu else [])
+        if args.wgpu:
+            smoke.check_triangle()
+        else:
+            smoke.run()
+        print("PASS:", ", ".join(smoke.completed))
     except Exception as error:
         (output / 'failure.txt').write_text(traceback.format_exc(), encoding='utf-8')
         try:
